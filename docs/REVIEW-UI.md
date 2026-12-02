@@ -1,0 +1,78 @@
+# Review results web UI (US-12)
+
+A browsable web interface for the results of the review workflow family:
+the review store index (individual and batch runs), the execution-level
+final report of each run and the detailed internal review document of
+each PR — served by the n8n-manager daemon itself.
+
+Status of the slices:
+
+| Requirement | Scope | Status |
+|---|---|---|
+| US-12.3 | Loopback web serving (this page, serving semantics) | delivered |
+| US-12.1 | Review index from the review store | delivered |
+| US-12.2 | Review document rendering | delivered |
+| US-12.4 | Read-only and path-safety semantics | delivered |
+
+## Serving semantics (US-12.3)
+
+- The web UI is served by the daemon's **server mode**, activated with
+  the `server` profile:
+
+  ```
+  java -Dspring.shell.interactive.enabled=false -jar target/n8n-manager-0.1.0-SNAPSHOT.jar --spring.profiles.active=server
+  ```
+
+- Without the profile nothing changes: the application keeps
+  `spring.main.web-application-type: none`, no listener is created, and
+  the CLI works exactly as before.
+- In server mode the embedded servlet container binds the **loopback
+  interface only** (`server.address: 127.0.0.1` in
+  `application-server.yml`): connections arriving on any other interface
+  are refused at the listener itself. Other machines browse through an
+  SSH tunnel — no firewall, binding or exposure changes.
+- The port is operator configuration with a documented default
+  (`server.port`, default 8090, overridable with `--server.port=`).
+- All UI routes are namespaced under the `n8n.review-ui.base-path`
+  prefix (default `/review`), away from the webhook endpoints planned in
+  US-04.
+- The interactive shell loop is disabled in server mode
+  (`spring.shell.interactive.enabled: false`): the listener is the
+  foreground.
+
+## Operator configuration (US-12.1/12.2/12.4)
+
+All locations are configuration data (`n8n.review-ui.*` in
+`application.yml`), never code:
+
+| Property | Meaning | Default |
+|---|---|---|
+| `base-path` | Route prefix of the UI | `/review` |
+| `store-path` | SQLite review store (review workflow family convention) | `/home/jllopez/n8n-config/wf04/reviews.db` |
+| `reports-dir` | Directory holding execution-level reports | `/home/jllopez/n8n-out` |
+| `report-glob` | Glob used to locate a run's final report | `*_wf04-report.md` |
+| `report-slack` | Clock-skew slack for report attribution | `PT5M` |
+| `document-roots` | Path-safety roots; documents outside these are never served | see `application.yml` |
+
+## Report attribution
+
+Report files are timestamped when the assembler writes them, not by the
+run id (the run id is UTC while report names use local time), so a run's
+final report is located by **modification time, never by a name
+template**: the newest glob match whose mtime falls in
+`[last review of the run − slack, last review of the next run)`.
+
+## Read-only and path safety (US-12.4)
+
+- The store is opened strictly read-only (SQLite read-only connection):
+  a concurrent review run writing the store never fails a page and the
+  UI never mutates data.
+- Document paths are resolved to their real path and must fall inside
+  one of the configured `document-roots`; anything else — traversal,
+  symlinks pointing outside, absolute paths from elsewhere — produces a
+  named not-found error, never a file read.
+- Identifiers arriving in URLs are validated before use.
+- Every failure is a named error state (`REVIEW_STORE_UNREADABLE`,
+  `DOCUMENT_NOT_FOUND`, `DOCUMENT_PENDING`, `DOCUMENT_UNREADABLE`,
+  `DOCUMENT_OUTSIDE_ROOTS`, `INVALID_IDENTIFIER`) attributed to the
+  requested entry — never an empty page, never a raw stack trace.

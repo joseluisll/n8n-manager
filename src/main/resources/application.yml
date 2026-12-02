@@ -33,3 +33,27 @@ n8n:
   service:
     unit: "n8n.service"
     journal-lines: 10
+
+  # Review results web UI (US-12). Served by the daemon's server mode
+  # (profile "server", see docs/REVIEW-UI.md); configuration is data:
+  # every location below is operator configuration, not code.
+  review-ui:
+    # Route prefix; namespaced away from the US-04 webhook endpoints.
+    base-path: "/review"
+    # SQLite review store written by the review workflow family (WF-04
+    # convention). Opened strictly read-only.
+    store-path: "/home/jllopez/n8n-config/wf04/reviews.db"
+    # Execution-level reports directory and the glob used to locate a
+    # run's final report (resolved by modification time, never by name
+    # template: report files are timestamped when the assembler writes
+    # them, not by the run id).
+    reports-dir: "/home/jllopez/n8n-out"
+    report-glob: "*_wf04-report.md"
+    # Clock-skew slack for the mtime window used to attribute a report
+    # to a run.
+    report-slack: "PT5M"
+    # Path-safety roots (US-12.4): documents are served ONLY when their
+    # resolved real path is inside one of these directories.
+    document-roots:
+      - "/home/jllopez/n8n-out"
+      - "/home/jllopez/code/hadoop-general-pr-contribution/notes"

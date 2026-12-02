@@ -1,0 +1,20 @@
+# Server mode (US-12.3): activated with --spring.profiles.active=server.
+# The CLI mode of this application stays web-application-type "none" and
+# is unchanged; server mode adds the embedded servlet listener, bound to
+# the loopback interface only. Other machines browse through an SSH
+# tunnel; no firewall or exposure changes.
+spring:
+  main:
+    web-application-type: servlet
+  shell:
+    # Server mode runs headless: the interactive shell loop must not
+    # compete with the web server for the foreground.
+    interactive:
+      enabled: false
+
+server:
+  # Loopback only (US-12.3): connections arriving on any other interface
+  # are refused at the listener itself.
+  address: 127.0.0.1
+  # Operator-configured port, documented default.
+  port: 8090
