@@ -17,10 +17,15 @@ Status of the slices:
 ## Serving semantics (US-12.3)
 
 - The web UI is served by the daemon's **server mode**, activated with
-  the `server` profile:
+  the `server` profile. The profile must NOT be passed as a program
+  argument: Spring Shell's non-interactive runner treats program args
+  as shell commands. Activate it as a JVM system property or an
+  environment variable instead:
 
   ```
-  java -Dspring.shell.interactive.enabled=false -jar target/n8n-manager-0.1.0-SNAPSHOT.jar --spring.profiles.active=server
+  java -Dspring.profiles.active=server -jar target/n8n-manager-0.1.0-SNAPSHOT.jar
+  # or
+  SPRING_PROFILES_ACTIVE=server java -jar target/n8n-manager-0.1.0-SNAPSHOT.jar
   ```
 
 - Without the profile nothing changes: the application keeps
