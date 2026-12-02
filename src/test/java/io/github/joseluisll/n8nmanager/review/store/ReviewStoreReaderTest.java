@@ -93,6 +93,16 @@ class ReviewStoreReaderTest {
     }
 
     @Test
+    void readerLeavesTheStoreFileUnmodified() throws Exception {
+        String store = tempStore();
+        byte[] before = Files.readAllBytes(java.nio.file.Path.of(store));
+        new ReviewStoreReader(props(store)).readAll();
+        byte[] after = Files.readAllBytes(java.nio.file.Path.of(store));
+        assertTrue(java.util.Arrays.equals(before, after),
+                "a page read must not modify the store file");
+    }
+
+    @Test
     void missingStoreIsANamedState() {
         ReviewStoreException e = assertThrows(ReviewStoreException.class,
                 () -> new ReviewStoreReader(props("/nonexistent/reviews.db")).readAll());

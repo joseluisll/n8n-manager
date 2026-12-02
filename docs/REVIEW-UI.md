@@ -72,7 +72,8 @@ template**: the newest glob match whose mtime falls in
   symlinks pointing outside, absolute paths from elsewhere — produces a
   named not-found error, never a file read.
 - Identifiers arriving in URLs are validated before use.
-- Every failure is a named error state (`REVIEW_STORE_UNREADABLE`,
-  `DOCUMENT_NOT_FOUND`, `DOCUMENT_PENDING`, `DOCUMENT_UNREADABLE`,
-  `DOCUMENT_OUTSIDE_ROOTS`, `INVALID_IDENTIFIER`) attributed to the
+- Every failure is a named error state (`REVIEW_STORE_NOT_FOUND`,
+  `REVIEW_STORE_UNREADABLE`, `DOCUMENT_NOT_FOUND`, `DOCUMENT_PENDING`,
+  `DOCUMENT_UNREADABLE`, `DOCUMENT_OUTSIDE_ROOTS`, `INVALID_IDENTIFIER`,
+  `PR_NOT_FOUND`, `RUN_NOT_FOUND`, `UNEXPECTED_ERROR`) attributed to the
   requested entry — never an empty page, never a raw stack trace.
