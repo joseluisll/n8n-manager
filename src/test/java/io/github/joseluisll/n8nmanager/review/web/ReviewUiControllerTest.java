@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.ResponseEntity;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -80,7 +81,9 @@ class ReviewUiControllerTest {
                 "wf05", new ReviewWorkflowsProperties.WorkflowDef("WF-05 · Course of action",
                         wf05Runs.toString(), reports.toString(), "*_wf05-report.md"),
                 "wf06", new ReviewWorkflowsProperties.WorkflowDef("WF-06 · Authoring",
-                        wf05Runs.toString(), reports.toString(), "*_wf06-report.md")));
+                        wf05Runs.toString(), reports.toString(), "*_wf06-report.md"),
+                "wf07", new ReviewWorkflowsProperties.WorkflowDef("WF-07 · Broken runs dir",
+                        root.resolve("missing-runs").toString(), reports.toString(), "*_wf07-report.md")));
         WorkflowCatalog catalog = new WorkflowCatalog(props, workflows);
         ReviewBrowser browser = new ReviewBrowser(new ReviewStoreReader(props),
                 new ReviewDocumentLocator(props, new DocumentRoots(props)));
@@ -303,6 +306,50 @@ class ReviewUiControllerTest {
         ReviewUiException e = assertThrows(ReviewUiException.class,
                 () -> controller.run("wf05", "20991231000000"));
         assertEquals("RUN_NOT_FOUND", e.state());
+        assertEquals(404, e.status());
+        ReviewUiException missing = assertThrows(ReviewUiException.class,
+                () -> controller.index("wf07"));
+        assertEquals("RUNS_DIR_UNAVAILABLE", missing.state());
+        assertEquals(503, missing.status());
+    }
+
+    @Test
+    void recordsOnAStoreWorkflowIsANamedErrorNotACrash() {
+        // wf04 has no runs dir: the records route must answer a named
+        // 404, never a NullPointerException
+        ReviewUiException e = assertThrows(ReviewUiException.class,
+                () -> controller.runRecords("wf04", "r2"));
+        assertEquals("ITEM_NOT_FOUND", e.state());
+        assertEquals(404, e.status());
+    }
+
+    @Test
+    void itemFilesOutsideTheItemDirectoryAreNeverListedNorServed() throws Exception {
+        Path run = run20261201090000WithItems("20261202190000", "pr-1");
+        Files.writeString(run.resolve("pr-1/inside.txt"), "inside");
+        Path outside = root.resolve("outside-secret.txt");
+        Files.writeString(outside, "outside secret");
+        try {
+            Files.createSymbolicLink(run.resolve("pr-1/escape.txt"), outside);
+        } catch (UnsupportedOperationException | IOException ignored) {
+            return; // filesystem without symlink support: containment is lexical there
+        }
+        String html = controller.item("wf05", "20261202190000", "pr-1").getBody();
+        assertTrue(html.contains("inside.txt"));
+        assertTrue(!html.contains("escape.txt"), "symlinks pointing outside are never listed");
+        ReviewUiException e = assertThrows(ReviewUiException.class,
+                () -> controller.itemFile("wf05", "20261202190000", "pr-1", "/escape.txt"));
+        assertEquals("DOCUMENT_NOT_FOUND", e.state());
+    }
+
+    @Test
+    void sidebarIsPresentOnRunAndItemPagesWithTheActiveWorkflow() throws Exception {
+        run20261201090000WithItems("20261202181854", "pr-9087");
+        String run = controller.run("wf05", "20261202181854").getBody();
+        assertTrue(run.contains("class=\"side\""));
+        assertTrue(run.contains("class=\"active\""), "the viewed workflow is highlighted");
+        String item = controller.item("wf05", "20261202181854", "pr-9087").getBody();
+        assertTrue(item.contains("class=\"side\""));
     }
 
     @Test

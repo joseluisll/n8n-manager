@@ -102,7 +102,12 @@ public class ReviewUiController {
     @GetMapping("${n8n.review-ui.base-path:/review}/{wf}/run/{runid}/records")
     @ResponseBody
     public ResponseEntity<String> runRecords(@PathVariable String wf, @PathVariable String runid) {
-        return raw(documents.read(runs.records(workflow(wf), runid)));
+        Workflow workflow = workflow(wf);
+        if (workflow.storeBacked()) {
+            throw new ReviewUiException("ITEM_NOT_FOUND", 404,
+                    "workflow " + wf + " has no run records");
+        }
+        return raw(documents.read(runs.records(workflow, runid)));
     }
 
     /** One PR's review page (WF-04): metadata plus its internal review document. */
@@ -172,7 +177,7 @@ public class ReviewUiController {
         if (!ReviewIdentifiers.isValidRunid(runid)) {
             throw new ReviewUiException("INVALID_IDENTIFIER", 404, "run id rejected: " + runid);
         }
-        return redirect(props.basePath() + "/wf04/run/" + runid);
+        return redirect(props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/" + runid);
     }
 
     @GetMapping("${n8n.review-ui.base-path:/review}/run/{runid}/report/raw")
@@ -181,7 +186,7 @@ public class ReviewUiController {
         if (!ReviewIdentifiers.isValidRunid(runid)) {
             throw new ReviewUiException("INVALID_IDENTIFIER", 404, "run id rejected: " + runid);
         }
-        return redirect(props.basePath() + "/wf04/run/" + runid + "/report/raw");
+        return redirect(props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/" + runid + "/report/raw");
     }
 
     @GetMapping("${n8n.review-ui.base-path:/review}/pr/{pr}")
@@ -190,7 +195,7 @@ public class ReviewUiController {
         if (pr == null || !pr.matches("\\d{1,9}")) {
             throw new ReviewUiException("INVALID_IDENTIFIER", 404, "PR id rejected: " + pr);
         }
-        return redirect(props.basePath() + "/wf04/pr/" + pr);
+        return redirect(props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/pr/" + pr);
     }
 
     @GetMapping("${n8n.review-ui.base-path:/review}/pr/{pr}/raw")
@@ -199,7 +204,7 @@ public class ReviewUiController {
         if (pr == null || !pr.matches("\\d{1,9}")) {
             throw new ReviewUiException("INVALID_IDENTIFIER", 404, "PR id rejected: " + pr);
         }
-        return redirect(props.basePath() + "/wf04/pr/" + pr + "/raw");
+        return redirect(props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/pr/" + pr + "/raw");
     }
 
     // ---- WF-04 (store-backed) views ----
@@ -225,12 +230,12 @@ public class ReviewUiController {
             throw new ReviewUiException("RUN_NOT_FOUND", 404, "no recorded review for run " + runid);
         }
         StringBuilder main = new StringBuilder("<p class=\"crumbs\"><a href=\"")
-                .append(esc(props.basePath())).append("/wf04\">&larr; WF-04 reviews</a></p>")
+                .append(esc(props.basePath())).append("/" + WorkflowCatalog.DEFAULT_WORKFLOW + "\">&larr; WF-04 reviews</a></p>")
                 .append("<h1>Run ").append(esc(runid)).append("</h1>")
                 .append("<div class=\"runhead\">")
                 .append(reportLine(run.report(),
-                        props.basePath() + "/wf04/run/" + runid + "#report",
-                        props.basePath() + "/wf04/run/" + runid + "/report/raw"))
+                        props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/" + runid + "#report",
+                        props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/" + runid + "/report/raw"))
                 .append("</div>").append(table(run.rows()));
         if (run.report().state() == ReportState.FOUND) {
             main.append("<div class=\"report-body\"><h2 id=\"report\">Final report</h2>")
@@ -245,17 +250,17 @@ public class ReviewUiController {
         ReviewEntry e = page.entry();
         readDraft(page); // DOCUMENT_NOT_FOUND when the recorded draft is not locatable
         StringBuilder main = new StringBuilder("<p class=\"crumbs\"><a href=\"")
-                .append(esc(props.basePath())).append("/wf04\">&larr; WF-04 reviews</a></p>")
+                .append(esc(props.basePath())).append("/" + WorkflowCatalog.DEFAULT_WORKFLOW + "\">&larr; WF-04 reviews</a></p>")
                 .append("<h1>PR ").append(e.pr()).append(" &mdash; ").append(esc(e.repo())).append("</h1>");
         main.append("<table class=\"meta-table\"><tbody>")
                 .append("<tr><th>verdict</th><td>").append(chip(e.verdict(), "verdict")).append("</td></tr>")
                 .append("<tr><th>verification</th><td>").append(chip(e.verification(), "status")).append("</td></tr>")
                 .append("<tr><th>head</th><td class=\"mono\">").append(esc(e.head())).append("</td></tr>")
-                .append("<tr><th>run</th><td><a href=\"").append(esc(props.basePath())).append("/wf04/run/")
+                .append("<tr><th>run</th><td><a href=\"").append(esc(props.basePath())).append("/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/")
                 .append(esc(e.runid())).append("\">").append(esc(e.runid())).append("</a></td></tr>")
                 .append("<tr><th>reviewed at</th><td class=\"mono\">").append(esc(String.valueOf(e.reviewedAt()))).append("</td></tr>")
                 .append("</tbody></table>");
-        main.append("<p>Review document: <a href=\"" + esc(props.basePath()) + "/wf04/pr/" + e.pr()
+        main.append("<p>Review document: <a href=\"" + esc(props.basePath()) + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/pr/" + e.pr()
                 + "/raw\">raw</a></p>");
         main.append("<div class=\"report-body\">")
                 .append(markdown.toHtml(documents.read(draftPathOrThrow(page))))
@@ -387,12 +392,12 @@ public class ReviewUiController {
     private String runSection(RunGroup run) {
         int count = run.rows().size();
         return "<div class=\"run\">"
-                + "<div class=\"runhead\"><h2><a href=\"" + esc(props.basePath()) + "/wf04/run/"
+                + "<div class=\"runhead\"><h2><a href=\"" + esc(props.basePath()) + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/"
                 + esc(run.runid()) + "\">run " + esc(run.runid()) + "</a></h2>"
                 + "<span class=\"meta\">" + count + (count == 1 ? " review" : " reviews") + "</span>"
                 + reportLine(run.report(),
-                        props.basePath() + "/wf04/run/" + run.runid() + "#report",
-                        props.basePath() + "/wf04/run/" + run.runid() + "/report/raw")
+                        props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/" + run.runid() + "#report",
+                        props.basePath() + "/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/run/" + run.runid() + "/report/raw")
                 + "</div>"
                 + table(run.rows())
                 + "</div>";
@@ -418,7 +423,7 @@ public class ReviewUiController {
         for (IndexRow row : rows) {
             ReviewEntry e = row.entry();
             sb.append("<tr>")
-                    .append("<td><a href=\"").append(esc(props.basePath())).append("/wf04/pr/")
+                    .append("<td><a href=\"").append(esc(props.basePath())).append("/" + WorkflowCatalog.DEFAULT_WORKFLOW + "/pr/")
                     .append(e.pr()).append("\">").append(e.pr()).append("</a></td>")
                     .append("<td class=\"mono\">").append(esc(e.repo())).append("</td>")
                     .append("<td>").append(chip(e.verdict(), "verdict")).append("</td>")

@@ -46,6 +46,10 @@ public class WorkflowCatalog {
                         "n8n.review-ui.workflows id must be 2-10 lowercase alphanumeric chars: " + id);
             }
             ReviewWorkflowsProperties.WorkflowDef def = e.getValue();
+            if (id.equals(DEFAULT_WORKFLOW)) {
+                throw new IllegalArgumentException(
+                        "n8n.review-ui.workflows id " + id + " collides with the default store-backed workflow");
+            }
             if (def == null || def.runsDir() == null || def.runsDir().isBlank()) {
                 throw new IllegalArgumentException(
                         "n8n.review-ui.workflows." + id + ".runs-dir must not be blank");

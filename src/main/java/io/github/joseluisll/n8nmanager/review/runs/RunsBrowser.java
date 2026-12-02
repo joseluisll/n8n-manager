@@ -10,6 +10,9 @@ import io.github.joseluisll.n8nmanager.review.web.ReviewUiException;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +32,9 @@ import java.util.List;
  * time, same semantics as the store-backed locator: the NEWEST glob
  * match in {@code [run end − slack, next run's end)}. Read-only: the
  * browser never writes, and file reads stay inside the workflow's
- * runs directory by construction and by check.
+ * runs directory by REAL-path containment — symlinks pointing outside
+ * are rejected before any read — with every NIO failure mapped to a
+ * named error or an empty view, never an unchecked escape.
  */
 @Service
 public class RunsBrowser {
@@ -69,7 +74,6 @@ public class RunsBrowser {
 
     /** All runs of a run-directory workflow, newest directory first. */
     public RunsIndexView index(Workflow wf) {
-        requireRunDirectory(wf);
         List<Path> dirs = runDirsAscending(wf);
         List<RunSummary> runs = new ArrayList<>();
         for (int i = dirs.size() - 1; i >= 0; i--) {
@@ -81,7 +85,6 @@ public class RunsBrowser {
 
     /** One run: its item directories, its records file, its final report. */
     public RunView run(Workflow wf, String runid) {
-        requireRunDirectory(wf);
         Path dir = runDir(wf, runid);
         List<Path> dirs = runDirsAscending(wf);
         int idx = dirs.indexOf(dir);
@@ -105,12 +108,17 @@ public class RunsBrowser {
                         if (files.size() >= MAX_FILES) {
                             return;
                         }
+                        // real-path containment: a symlink pointing outside
+                        // the item directory is never listed
+                        if (!realPathContains(dir, p)) {
+                            return;
+                        }
                         files.add(new FileRef(dir.relativize(p).toString().replace('\\', '/'),
                                 sizeOf(p)));
                     });
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
             throw new ReviewUiException("DOCUMENT_UNREADABLE", 503,
-                    "item directory could not be read: " + dir);
+                    "item directory could not be read");
         }
         files.sort(Comparator.comparing(FileRef::relative));
         return new ItemView(wf.id(), runid, name, List.copyOf(files));
@@ -129,9 +137,10 @@ public class RunsBrowser {
 
     /**
      * One file of an item, raw. Defense in depth: the identifier
-     * charset keeps path syntax out of the segments, and the resolved
-     * path is re-checked to stay inside the item directory before the
-     * read.
+     * charset keeps path syntax out of the segments, and the REAL path
+     * of the candidate is re-checked to stay inside the item directory
+     * immediately before the read — a symlink pointing outside is a
+     * named not-found, never a read.
      */
     public String file(Workflow wf, String runid, String name, String relative) {
         Path dir = itemDir(wf, runid, name);
@@ -152,25 +161,50 @@ public class RunsBrowser {
             throw new ReviewUiException("DOCUMENT_NOT_FOUND", 404,
                     "file not found: " + relative);
         }
+        Path real;
         try {
-            if (Files.size(candidate) > MAX_FILE_BYTES) {
-                throw new ReviewUiException("DOCUMENT_UNREADABLE", 503,
-                        "file exceeds the " + MAX_FILE_BYTES / (1024 * 1024) + " MB serving cap: " + relative);
-            }
-            return Files.readString(candidate);
+            real = candidate.toRealPath();
         } catch (IOException e) {
-            throw new ReviewUiException("DOCUMENT_UNREADABLE", 503,
-                    "file could not be read: " + relative);
+            throw new ReviewUiException("DOCUMENT_NOT_FOUND", 404, "file not found: " + relative);
         }
+        if (!real.startsWith(dir)) {
+            throw new ReviewUiException("DOCUMENT_NOT_FOUND", 404,
+                    "file resolves outside the item directory: " + relative);
+        }
+        String content;
+        try {
+            content = Files.readString(real);
+        } catch (IOException e) {
+            throw new ReviewUiException("DOCUMENT_UNREADABLE", 503, "file could not be read");
+        }
+        if (content.getBytes(StandardCharsets.UTF_8).length > MAX_FILE_BYTES) {
+            // re-checked after the read: a file grown between the two
+            // instants is never served beyond the cap
+            throw new ReviewUiException("DOCUMENT_UNREADABLE", 503,
+                    "file exceeds the " + MAX_FILE_BYTES / (1024 * 1024) + " MB serving cap: " + relative);
+        }
+        return content;
     }
 
     // ---- internals ----
 
-    private void requireRunDirectory(Workflow wf) {
+    /**
+     * The workflow's runs dir resolved to its real path: every
+     * containment comparison below happens against REAL paths, so
+     * redundant configured elements or symlinked parents cannot make a
+     * listed run unopenable (or the reverse).
+     */
+    private Path realRunsDir(Workflow wf) {
         if (wf == null || wf.storeBacked()) {
             throw new ReviewUiException("WORKFLOW_NOT_FOUND", 404, "no such workflow view");
         }
         if (!Files.isDirectory(wf.runsDir())) {
+            throw new ReviewUiException("RUNS_DIR_UNAVAILABLE", 503,
+                    "runs directory is not available: " + wf.runsDir());
+        }
+        try {
+            return wf.runsDir().toRealPath();
+        } catch (IOException e) {
             throw new ReviewUiException("RUNS_DIR_UNAVAILABLE", 503,
                     "runs directory is not available: " + wf.runsDir());
         }
@@ -180,8 +214,9 @@ public class RunsBrowser {
         if (!ReviewIdentifiers.isValidRunid(runid)) {
             throw new ReviewUiException("INVALID_IDENTIFIER", 404, "run id rejected: " + runid);
         }
-        Path dir = wf.runsDir().resolve(runid).normalize();
-        if (!dir.startsWith(wf.runsDir()) || !Files.isDirectory(dir)) {
+        Path real = realRunsDir(wf);
+        Path dir = real.resolve(runid).normalize();
+        if (!dir.startsWith(real) || !Files.isDirectory(dir)) {
             throw new ReviewUiException("RUN_NOT_FOUND", 404, "no recorded run " + runid);
         }
         return dir;
@@ -200,13 +235,27 @@ public class RunsBrowser {
         return item;
     }
 
-    /** Run directories of the workflow, oldest name first. */
+    /** True when the file's REAL path stays inside {@code realDir}. */
+    private boolean realPathContains(Path realDir, Path p) {
+        try {
+            return p.toRealPath().startsWith(realDir);
+        } catch (IOException e) {
+            return false; // vanished or unreadable mid-scan: never listed
+        }
+    }
+
+    /** Run directories of the workflow, oldest name first (real paths). */
     private List<Path> runDirsAscending(Workflow wf) {
-        List<Path> dirs = subdirectories(wf.runsDir());
+        List<Path> dirs = subdirectories(realRunsDir(wf));
         dirs.sort(Comparator.comparing(p -> p.getFileName().toString()));
         return dirs;
     }
 
+    /**
+     * Subdirectories of a directory, hidden ones skipped. Every failure
+     * — direct or the unchecked ones NIO throws on mid-iteration
+     * mutation — maps to an empty view, never an unchecked escape.
+     */
     private List<Path> subdirectories(Path parent) {
         List<Path> out = new ArrayList<>();
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(parent)) {
@@ -216,7 +265,7 @@ public class RunsBrowser {
                     out.add(p);
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
             return List.of(); // vanished mid-scan: empty view, never a half read
         }
         return out;
@@ -229,7 +278,7 @@ public class RunsBrowser {
     private int countFiles(Path dir) {
         try (var walk = Files.walk(dir)) {
             return (int) walk.filter(Files::isRegularFile).limit(MAX_FILES + 1L).count();
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
             return 0;
         }
     }
@@ -237,7 +286,7 @@ public class RunsBrowser {
     private long sizeOf(Path p) {
         try {
             return Files.size(p);
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return -1;
         }
     }
@@ -279,7 +328,7 @@ public class RunsBrowser {
     private LocalDateTime mtime(Path p) {
         try {
             return LocalDateTime.ofInstant(Files.getLastModifiedTime(p).toInstant(), ZoneId.systemDefault());
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException e) {
             return null;
         }
     }
@@ -292,7 +341,7 @@ public class RunsBrowser {
                     out.add(p);
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | UncheckedIOException | DirectoryIteratorException e) {
             return List.of();
         }
         return out;
