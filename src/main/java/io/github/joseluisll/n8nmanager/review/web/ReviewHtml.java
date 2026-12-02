@@ -61,6 +61,32 @@ public final class ReviewHtml {
                 + "<span class=\"sub\">" + esc(subtitle) + "</span></div></header>";
     }
 
+    /** The left workflow menu (US-12.5); one entry per browsable workflow. */
+    public static String sidebar(java.util.List<io.github.joseluisll.n8nmanager.review.app.WorkflowCatalog.Workflow> workflows,
+            String activeId, String basePath) {
+        StringBuilder sb = new StringBuilder("<nav class=\"side\"><div class=\"title\">Workflows</div>");
+        for (var wf : workflows) {
+            String href = basePath + "/" + esc(wf.id());
+            String cls = wf.id().equals(activeId) ? " class=\"active\"" : "";
+            String kind = wf.storeBacked() ? "store" : "runs";
+            sb.append("<a href=\"").append(href).append("\"").append(cls).append(">")
+                    .append(esc(wf.label()))
+                    .append("<span class=\"kind\">").append(kind).append("</span></a>");
+        }
+        return sb.append("</nav>").toString();
+    }
+
+    /** Standard page frame: topbar, left menu, main content. */
+    public static String frame(String subtitle,
+            java.util.List<io.github.joseluisll.n8nmanager.review.app.WorkflowCatalog.Workflow> workflows,
+            String activeId, String basePath, String mainHtml) {
+        return topbar(subtitle)
+                + "<div class=\"layout\">"
+                + sidebar(workflows, activeId, basePath)
+                + "<main>" + mainHtml + "</main>"
+                + "</div>";
+    }
+
     /** Live filter box: vanilla JS, filters table rows as you type. */
     public static String toolbar() {
         return "<div class=\"toolbar\">"
@@ -94,7 +120,18 @@ public final class ReviewHtml {
             .brand .logo{color:#fde047;text-shadow:0 0 12px #fde047}
             .brand .home{color:#fff}
             .brand .sub{color:#e0d7ff;font-weight:400;font-size:.85rem;margin-left:.4rem}
-            main{max-width:1100px;margin:0 auto;padding:1.4rem}
+            main{max-width:1000px;margin:0;padding:1.4rem 1.6rem;flex:1;min-width:0}
+            .layout{display:flex;align-items:stretch}
+            .side{width:230px;flex-shrink:0;padding:1.1rem .7rem;border-right:1px solid var(--line);
+            background:rgba(13,21,38,.6)}
+            .side .title{color:var(--muted);text-transform:uppercase;font-size:.68rem;letter-spacing:.1em;
+            margin:0 .7rem .6rem}
+            .side a{display:block;padding:.5rem .7rem;border-radius:8px;color:var(--muted);font-size:.92rem;
+            margin-bottom:.25rem;border-left:3px solid transparent;transition:background .12s,color .12s}
+            .side a:hover{background:#16203a;color:#fff;text-decoration:none}
+            .side a.active{background:linear-gradient(90deg,rgba(99,102,241,.28),rgba(168,85,247,.08));
+            color:#fff;border-left-color:var(--accent2)}
+            .side .kind{display:block;font-size:.68rem;color:var(--muted);margin-top:.1rem}
             h1{font-size:1.5rem;margin:.2rem 0 1rem;background:linear-gradient(90deg,#a5b4fc,#f0abfc);
             -webkit-background-clip:text;background-clip:text;color:transparent}
             h2{font-size:1.05rem;margin:0;color:#c7d2fe}

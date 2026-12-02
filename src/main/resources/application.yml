@@ -57,3 +57,19 @@ n8n:
     document-roots:
       - "/home/jllopez/n8n-out"
       - "/home/jllopez/code/hadoop-general-pr-contribution/notes"
+    # Sidebar workflows beyond WF-04 (US-12.5). WF-04 is the store-backed
+    # workflow defined by the flat keys above; each entry here is a
+    # run-directory workflow: no SQLite store, run ids are the directory
+    # names under runs-dir, and the final report is attributed by
+    # modification time with the same report-slack window.
+    workflows:
+      wf05:
+        label: "WF-05 · Course of action"
+        runs-dir: "/home/jllopez/n8n-out/wf05-runs"
+        reports-dir: "/home/jllopez/n8n-out"
+        report-glob: "*_wf05-report.md"
+      wf06:
+        label: "WF-06 · Authoring"
+        runs-dir: "/home/jllopez/n8n-out/wf06-runs"
+        reports-dir: "/home/jllopez/n8n-out"
+        report-glob: "*_wf06-report.md"
