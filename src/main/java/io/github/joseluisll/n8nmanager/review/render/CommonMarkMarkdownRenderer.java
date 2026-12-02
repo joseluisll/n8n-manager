@@ -13,7 +13,13 @@ import org.springframework.stereotype.Component;
 public class CommonMarkMarkdownRenderer implements MarkdownRenderer {
 
     private final Parser parser = Parser.builder().build();
-    private final HtmlRenderer renderer = HtmlRenderer.builder().build();
+    // escapeHtml + sanitizeUrls: review documents quote PR titles, diff
+    // content and JIRA text — untrusted-influence content must never pass
+    // raw HTML or javascript: URLs into an otherwise fully-escaped page.
+    private final HtmlRenderer renderer = HtmlRenderer.builder()
+            .escapeHtml(true)
+            .sanitizeUrls(true)
+            .build();
 
     @Override
     public String toHtml(String markdown) {

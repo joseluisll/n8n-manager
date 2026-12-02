@@ -79,7 +79,7 @@ public class ReviewUiController {
         }
         StringBuilder body = new StringBuilder("<p><a href=\"" + esc(props.basePath())
                 + "\">&larr; all reviews</a></p><h1>Run " + esc(runid) + "</h1>");
-        body.append(reportLine(run.report(), runid));
+        body.append(reportLine(run.report(), runid, "#report"));
         body.append(table(run.rows()));
         if (run.report().state() == ReportState.FOUND) {
             body.append("<h2 id=\"report\">Final report</h2>")
@@ -137,12 +137,10 @@ public class ReviewUiController {
     }
 
     private EntryPage requirePr(String pr) {
-        int number;
-        try {
-            number = Integer.parseInt(pr);
-        } catch (NumberFormatException e) {
+        if (pr == null || !pr.matches("\\d{1,9}")) {
             throw new ReviewUiException("INVALID_IDENTIFIER", 404, "PR id rejected: " + pr);
         }
+        int number = Integer.parseInt(pr);
         EntryPage page = browser.pr(number);
         if (page == null) {
             throw new ReviewUiException("PR_NOT_FOUND", 404, "no recorded review for PR " + pr);
@@ -171,13 +169,14 @@ public class ReviewUiController {
     private String runSection(RunGroup run) {
         return "<h2><a href=\"" + esc(props.basePath()) + "/run/"
                 + esc(run.runid()) + "\">run " + esc(run.runid()) + "</a></h2>"
-                + reportLine(run.report(), run.runid())
+                + reportLine(run.report(), run.runid(),
+                        props.basePath() + "/run/" + run.runid() + "#report")
                 + table(run.rows());
     }
 
-    private String reportLine(ReportResolution report, String runid) {
+    private String reportLine(ReportResolution report, String runid, String viewHref) {
         return switch (report.state()) {
-            case FOUND -> "<p>Final report: <a href=\"#" + esc("report") + "\">view</a> &middot; <a href=\""
+            case FOUND -> "<p>Final report: <a href=\"" + esc(viewHref) + "\">view</a> &middot; <a href=\""
                     + esc(props.basePath()) + "/run/" + esc(runid) + "/report/raw\">raw</a></p>";
             case PENDING -> "<p class=\"report-pending\">Final report: PENDING "
                     + "(run not assembled yet or assembler still writing)</p>";

@@ -24,11 +24,13 @@ public record ReviewUiProperties(
         List<String> documentRoots) {
 
     public ReviewUiProperties {
-        if (basePath == null || basePath.isBlank() || !basePath.startsWith("/")) {
-            throw new IllegalArgumentException("n8n.review-ui.base-path must be an absolute path prefix");
-        }
-        if (basePath.endsWith("/")) {
-            basePath = basePath.substring(0, basePath.length() - 1);
+        if (basePath == null || basePath.isBlank() || !basePath.startsWith("/")
+                || basePath.equals("/") || basePath.endsWith("/")) {
+            // syntax-only validation: a trailing slash or bare "/" would
+            // desynchronize the mapping placeholders from the normalized
+            // links (or escape the namespace entirely) — fail the boot.
+            throw new IllegalArgumentException(
+                    "n8n.review-ui.base-path must be an absolute path prefix without a trailing slash");
         }
         if (storePath == null || storePath.isBlank()) {
             throw new IllegalArgumentException("n8n.review-ui.store-path must not be blank");

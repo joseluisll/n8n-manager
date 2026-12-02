@@ -178,4 +178,12 @@ class ReviewUiControllerTest {
         ReviewUiException e = assertThrows(ReviewUiException.class, () -> controller.pr("../../etc"));
         assertEquals("INVALID_IDENTIFIER", e.state());
     }
+
+    @Test
+    void signedOrDottedRunAndPrIdentifiersAreRejected() {
+        assertThrows(ReviewUiException.class, () -> controller.pr("+9081"),
+                "Integer.parseInt leniency must not leak through the identifier gate");
+        assertThrows(ReviewUiException.class, () -> controller.run(".."),
+                "a runid must never look like a relative-path component");
+    }
 }

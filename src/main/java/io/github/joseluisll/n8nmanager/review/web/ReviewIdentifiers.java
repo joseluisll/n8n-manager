@@ -13,10 +13,11 @@ public final class ReviewIdentifiers {
      * Run ids are produced by the review family (UTC timestamps like
      * {@code 20261202171132}) or by operators (smoke tests like
      * {@code smoke8952}): a restricted charset and bounded length, never
-     * path syntax.
+     * path syntax. Leading dots are rejected so a runid can never look
+     * like a relative-path component.
      */
     public static boolean isValidRunid(String runid) {
-        if (runid == null || runid.isEmpty() || runid.length() > 64) {
+        if (runid == null || runid.isEmpty() || runid.length() > 64 || runid.charAt(0) == '.') {
             return false;
         }
         for (int i = 0; i < runid.length(); i++) {

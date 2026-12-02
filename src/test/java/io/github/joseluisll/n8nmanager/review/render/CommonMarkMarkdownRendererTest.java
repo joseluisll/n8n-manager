@@ -25,6 +25,14 @@ class CommonMarkMarkdownRendererTest {
     }
 
     @Test
+    void rawHtmlAndJavascriptUrlsAreNeutralized() {
+        String html = renderer.toHtml("<script>alert(1)</script>\n\n[click](javascript:alert(1))");
+        assertTrue(!html.contains("<script>"), "raw HTML must be escaped, never executed");
+        assertTrue(!html.contains("javascript:"), "javascript: URLs must be sanitized away");
+        assertTrue(html.contains("&lt;script&gt;"));
+    }
+
+    @Test
     void blankRendersEmpty() {
         assertEquals("", renderer.toHtml(""));
         assertEquals("", renderer.toHtml(null));
