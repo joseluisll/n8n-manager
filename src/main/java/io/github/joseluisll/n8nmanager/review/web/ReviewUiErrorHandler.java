@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
 
 import static io.github.joseluisll.n8nmanager.review.web.ReviewHtml.esc;
 import static io.github.joseluisll.n8nmanager.review.web.ReviewHtml.page;
+import static io.github.joseluisll.n8nmanager.review.web.ReviewHtml.topbar;
 
 /**
  * Named error states for the review UI (US-12.4): every failure is
@@ -50,9 +51,10 @@ public class ReviewUiErrorHandler {
     }
 
     static String errorPage(String state, String detail) {
-        return page("Review UI error", "<h1>Review UI error</h1>"
+        return page("Review UI error", topbar("error")
+                + "<main><h1>Review UI error</h1>"
                 + "<p>State: <strong>" + esc(state) + "</strong></p>"
                 + "<p>" + esc(detail == null ? "" : detail) + "</p>"
-                + "<p class=\"muted\">The review UI is read-only; nothing was modified.</p>");
+                + "<p class=\"muted\">The review UI is read-only; nothing was modified.</p></main>");
     }
 }
