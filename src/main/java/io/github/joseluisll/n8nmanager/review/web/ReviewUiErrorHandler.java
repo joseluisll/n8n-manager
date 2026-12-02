@@ -1,5 +1,6 @@
 package io.github.joseluisll.n8nmanager.review.web;
 
+import io.github.joseluisll.n8nmanager.review.docs.ReviewDocumentException;
 import io.github.joseluisll.n8nmanager.review.store.ReviewStoreException;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.http.ResponseEntity;
@@ -29,6 +30,13 @@ public class ReviewUiErrorHandler {
     @ResponseBody
     public ResponseEntity<String> storeFailure(ReviewStoreException e) {
         return ResponseEntity.status(503)
+                .body(errorPage(e.state(), e.getMessage()));
+    }
+
+    @ExceptionHandler(ReviewDocumentException.class)
+    @ResponseBody
+    public ResponseEntity<String> documentFailure(ReviewDocumentException e) {
+        return ResponseEntity.status(e.status())
                 .body(errorPage(e.state(), e.getMessage()));
     }
 
