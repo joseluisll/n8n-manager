@@ -34,8 +34,11 @@ Status of the slices:
 - In server mode the embedded servlet container binds the **loopback
   interface only** (`server.address: 127.0.0.1` in
   `application-server.yml`): connections arriving on any other interface
-  are refused at the listener itself. Other machines browse through an
-  SSH tunnel — no firewall, binding or exposure changes.
+  are refused at the listener itself. Other machines browse either
+  through an SSH tunnel, or through the local nginx reverse proxy
+  (see `docs/install/nginx-review.conf`), which forwards the LAN vhost's
+  `/review/` prefix to `127.0.0.1:8090` unchanged and answers 404 for
+  every other path on that vhost. The listener itself stays loopback-only.
 - The port is operator configuration with a documented default
   (`server.port`, default 8090, overridable with `--server.port=`).
 - All UI routes are namespaced under the `n8n.review-ui.base-path`
